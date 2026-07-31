@@ -75,3 +75,7 @@ security_id, name, asset_class, weight, standalone_var_pct, realized_return_pct
   co-movement signal independently, and a pair-level drill-down into `C` (which uses the
   correlation matrix).
 - The sample data is **synthetic**, for methodology illustration only.
+
+## License
+
+[MIT](LICENSE) © 2026 Jerry Cubbin.
