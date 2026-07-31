@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VaR Breach — First-Cut Decomposition</title>
+<style>
+  :root{
+    color-scheme: light;
+    --page:#f9f9f7; --surface:#fcfcfb; --ink:#0b0b0b; --ink2:#52514e; --muted:#898781;
+    --grid:#e1e0d9; --axis:#c3c2b7; --border:rgba(11,11,11,0.10);
+    --blue:#2a78d6; --orange:#eb6834; --red:#e34948; --green:#0ca30c;
+    --good:#0ca30c; --warn:#fab219; --crit:#d03b3b;
+    --chip:#f0efec;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:where(:not([data-theme="light"])){
+      color-scheme: dark;
+      --page:#0d0d0d; --surface:#1a1a19; --ink:#fff; --ink2:#c3c2b7; --muted:#898781;
+      --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+      --blue:#3987e5; --orange:#d95926; --red:#e66767; --green:#0ca30c;
+      --good:#0ca30c; --warn:#fab219; --crit:#d03b3b;
+      --chip:#262624;
+    }
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --page:#0d0d0d; --surface:#1a1a19; --ink:#fff; --ink2:#c3c2b7; --muted:#898781;
+    --grid:#2c2c2a; --axis:#383835; --border:rgba(255,255,255,0.10);
+    --blue:#3987e5; --orange:#d95926; --red:#e66767; --green:#0ca30c;
+    --chip:#262624;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1040px;margin:0 auto;padding:32px 24px 80px;}
+  header.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+  h1{font-size:26px;margin:0 0 4px;letter-spacing:-0.01em;}
+  h2{font-size:18px;margin:40px 0 12px;letter-spacing:-0.01em;}
+  .sub{color:var(--ink2);font-size:14px;margin:0;max-width:72ch;}
+  .theme-btn{border:1px solid var(--border);background:var(--surface);color:var(--ink2);
+    border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer;}
+  .theme-btn:hover{color:var(--ink);}
+
+  /* assumptions control bar */
+  .controls{margin-top:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface);
+    padding:12px 16px;display:flex;gap:22px;align-items:center;flex-wrap:wrap;}
+  .controls .fld{display:flex;flex-direction:column;gap:3px;}
+  .controls label{font-size:11px;color:var(--muted);letter-spacing:.02em;}
+  .controls select,.controls input{font:inherit;font-size:14px;background:var(--page);color:var(--ink);
+    border:1px solid var(--axis);border-radius:8px;padding:5px 9px;}
+  .controls input{width:92px;font-variant-numeric:tabular-nums;}
+  .controls .hint{font-size:12px;color:var(--muted);max-width:34ch;}
+
+  .verdict{margin-top:20px;border:1px solid var(--border);border-radius:14px;
+    background:var(--surface);padding:20px 22px;display:flex;gap:18px;align-items:flex-start;}
+  .verdict .badge{flex:0 0 auto;font-size:12px;font-weight:700;letter-spacing:.04em;
+    text-transform:uppercase;padding:6px 12px;border-radius:999px;color:#fff;white-space:nowrap;}
+  .verdict h3{margin:0 0 4px;font-size:17px;}
+  .verdict p{margin:0;color:var(--ink2);font-size:14px;}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:16px;}
+  .kpi{border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:14px 16px;}
+  .kpi .lab{font-size:12px;color:var(--muted);letter-spacing:.02em;}
+  .kpi .val{font-size:24px;font-weight:650;margin-top:4px;font-variant-numeric:tabular-nums;}
+  .kpi .note{font-size:12px;color:var(--ink2);margin-top:2px;}
+  .kpi.flag .val{color:var(--crit);}
+
+  .card{border:1px solid var(--border);border-radius:14px;background:var(--surface);
+    padding:20px 22px;margin-top:16px;}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  @media(max-width:720px){.two{grid-template-columns:1fr;}}
+
+  .cmp{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+    padding:10px 0;border-bottom:1px solid var(--grid);}
+  .cmp:last-child{border-bottom:none;}
+  .cmp .name{font-size:14px;color:var(--ink2);}
+  .cmp .nums{font-variant-numeric:tabular-nums;font-size:14px;}
+  .cmp .big{font-weight:650;font-size:16px;color:var(--ink);}
+  .ratio{display:inline-block;margin-left:8px;font-size:12px;font-weight:700;
+    padding:2px 7px;border-radius:6px;background:var(--chip);color:var(--ink2);}
+  .ratio.hot{background:rgba(226,73,72,.14);color:var(--crit);}
+
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin:2px 0 10px;font-size:13px;color:var(--ink2);}
+  .legend span{display:inline-flex;align-items:center;gap:7px;}
+  .sw{width:12px;height:12px;border-radius:3px;display:inline-block;}
+
+  svg{display:block;width:100%;height:auto;overflow:visible;}
+  .ax{fill:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;}
+  .lbl{fill:var(--ink);font-size:12px;font-variant-numeric:tabular-nums;}
+  .lbl2{fill:var(--ink2);font-size:12px;}
+  .gl{stroke:var(--grid);stroke-width:1;}
+  .base{stroke:var(--axis);stroke-width:1.5;}
+
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-top:6px;}
+  .tblwrap{overflow-x:auto;}
+  th,td{padding:8px 10px;text-align:right;white-space:nowrap;}
+  th{color:var(--muted);font-weight:600;border-bottom:1px solid var(--axis);text-align:right;}
+  th.l,td.l{text-align:left;}
+  td{border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums;}
+  tr:hover td{background:rgba(127,127,127,.06);}
+  .neg{color:var(--red);} .pos{color:var(--blue);}
+  .cls{font-size:11px;color:var(--muted);}
+
+  .loader{margin-top:16px;border:1px dashed var(--axis);border-radius:12px;padding:16px 18px;
+    background:var(--surface);font-size:13px;color:var(--ink2);}
+  .loader label{display:inline-block;margin:6px 14px 6px 0;}
+  code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:12px;}
+  .foot{margin-top:40px;font-size:12px;color:var(--muted);border-top:1px solid var(--grid);padding-top:16px;}
+  .foot p{margin:6px 0;max-width:82ch;}
+  .eq{font-variant-numeric:tabular-nums;color:var(--ink2);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>VaR Breach — First-Cut Decomposition</h1>
+      <p class="sub">Was the loss a <strong>volatility day</strong> (positions blew through their own risk)
+      or a <strong>correlation day</strong> (modest moves, but diversification failed)? Standardize each
+      position by its standalone VaR, then split <span class="eq">z<sub>p</sub>&sup2; = D + C</span> into
+      own-variance (D) and co-movement (C). Inputs are standalone &amp; portfolio VaR — no correlation matrix required.</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" type="button">◑ Theme</button>
+  </header>
+
+  <div class="controls">
+    <div class="fld">
+      <label for="conf">Confidence level of your VaR inputs</label>
+      <select id="conf">
+        <option value="99" selected>99%  (k = 2.326)</option>
+        <option value="97.5">97.5%  (k = 1.960)</option>
+        <option value="95">95%  (k = 1.645)</option>
+        <option value="90">90%  (k = 1.282)</option>
+        <option value="custom">custom k…</option>
+      </select>
+    </div>
+    <div class="fld" id="kfld" style="display:none">
+      <label for="kcustom">custom multiplier k</label>
+      <input type="number" id="kcustom" step="0.001" value="2.326">
+    </div>
+    <div class="fld">
+      <label for="pvar">Portfolio VaR (%, same level)</label>
+      <input type="number" id="pvar" step="0.0001" value="1.2879">
+    </div>
+    <div class="hint">Both standalone and portfolio VaR are assumed at this level.
+      Set it to match your data; the decomposition is invariant when it does.</div>
+  </div>
+
+  <div id="verdict"></div>
+  <div id="kpis" class="kpis"></div>
+
+  <h2>The decomposition</h2>
+  <p class="sub">Under a well-calibrated model each standardized move has unit variance, so
+  <span class="eq">E[z<sub>p</sub>&sup2;] = 1</span>, split into <span class="eq">E[D] = &Sigma; b<sub>i</sub>&sup2;</span>
+  and <span class="eq">E[C] = 1 &minus; &Sigma; b<sub>i</sub>&sup2;</span>, where
+  <span class="eq">b<sub>i</sub> = w<sub>i</sub>&middot;VaR<sub>i</sub>/VaR<sub>p</sub></span>. The question is whether
+  the excess in <span class="eq">z<sub>p</sub>&sup2;</span> came from D or from C.</p>
+
+  <div class="two">
+    <div class="card" id="dcard"></div>
+    <div class="card" id="ccard"></div>
+  </div>
+
+  <div class="card">
+    <div class="legend">
+      <span><i class="sw" style="background:var(--blue)"></i> D — own variance &nbsp;<span class="eq" id="lgD"></span></span>
+      <span><i class="sw" style="background:var(--orange)"></i> C — co-movement &nbsp;<span class="eq" id="lgC"></span></span>
+    </div>
+    <svg id="chartDC" viewBox="0 0 720 150" role="img" aria-label="Expected versus realized decomposition"></svg>
+  </div>
+
+  <h2>Where the loss came from — per-position contribution to z<sub>p</sub></h2>
+  <p class="sub">Each bar is <span class="eq">b<sub>i</sub>&middot;z<sub>i</sub></span>; they sum to the portfolio z-score.
+  A wall of same-signed bars from normally-diversified sleeves is the correlation-day fingerprint.</p>
+  <div class="card">
+    <div class="legend">
+      <span><i class="sw" style="background:var(--red)"></i> loss contribution</span>
+      <span><i class="sw" style="background:var(--blue)"></i> gain contribution</span>
+    </div>
+    <svg id="chartContrib" role="img" aria-label="Per-position contribution to portfolio z-score"></svg>
+  </div>
+
+  <h2>Position detail</h2>
+  <div class="card tblwrap"><table id="tbl"></table></div>
+
+  <div class="loader">
+    <strong>Using your own data.</strong> Set the confidence level and portfolio VaR above, then load a
+    <code>securities.csv</code> with columns
+    <code>security_id, name, asset_class, weight, standalone_var_pct, realized_return_pct</code>
+    (VaR as a positive loss magnitude; return signed). The report recomputes live.
+    <div style="margin-top:8px">
+      <label>securities.csv &nbsp;<input type="file" id="fileSec" accept=".csv"></label>
+      <button class="theme-btn" id="resetBtn" type="button">Reset to sample</button>
+    </div>
+    <div id="loadMsg" style="margin-top:6px;color:var(--muted)"></div>
+  </div>
+
+  <div class="foot">
+    <p><strong>Method.</strong> With multiplier <span class="eq">k = &Phi;<sup>&minus;1</sup>(level)</span>:
+    <span class="eq">&sigma;<sub>i</sub> = VaR<sub>i</sub>/k</span>,
+    <span class="eq">z<sub>i</sub> = r<sub>i</sub>/&sigma;<sub>i</sub> = k&middot;r<sub>i</sub>/VaR<sub>i</sub></span>;
+    <span class="eq">b<sub>i</sub> = w<sub>i</sub>VaR<sub>i</sub>/VaR<sub>p</sub></span> (level-independent);
+    <span class="eq">z<sub>p</sub> = &Sigma;b<sub>i</sub>z<sub>i</sub> = k&middot;L/VaR<sub>p</sub></span>;
+    <span class="eq">D = &Sigma;b<sub>i</sub>&sup2;z<sub>i</sub>&sup2;</span>, <span class="eq">C = z<sub>p</sub>&sup2;&minus;D</span>.
+    A breach is <span class="eq">z<sub>p</sub> &lt; &minus;k</span>, i.e. loss exceeds portfolio VaR.</p>
+    <p><strong>Reading it.</strong> D &raquo; E[D] with a few large <span class="eq">|z<sub>i</sub>|</span> &rarr; volatility day — fix the marginal risk models.
+    C &raquo; E[C] with modest but aligned <span class="eq">z<sub>i</sub></span> &rarr; correlation day — fix the dependence structure.
+    Both elevated &rarr; a joint vol-and-correlation stress. A single breach at the stated level is expected periodically — check for clustering before concluding the model is broken.</p>
+    <p>The confidence setting only rescales the realized z-scores and the breach line; <span class="eq">b<sub>i</sub>, E[D], E[C]</span> are invariant to it.
+    Backing vol out of VaR with a single normal <span class="eq">k</span> assumes parametric-normal VaR; for historical-sim / Monte-Carlo VaR the recovered vol is approximate. Synthetic data, illustration only; all figures daily, in percent.</p>
+  </div>
+</div>
+
+<script>
+/* ---------- inlined sample (identical to securities.csv) ---------- */
+const SAMPLE_SEC = `security_id,name,asset_class,weight,standalone_var_pct,realized_return_pct
+US_LC_EQ,US Large-Cap Equity,Equity,0.1400,2.5590,-1.8700
+INTL_EQ,Intl Developed Equity,Equity,0.1000,2.9079,-1.8750
+EM_EQ,EM Equity,Equity,0.0600,3.7222,-3.2000
+TECH_EQ,US Tech / Growth,Equity,0.0800,4.0711,-3.1500
+IG_CR,IG Corporate Credit,Credit,0.1200,1.0469,-0.6300
+HY_CR,High-Yield Credit,Credit,0.0800,1.6284,-1.3300
+EM_DEBT,EM Sovereign Debt,Credit,0.0500,1.9774,-1.3600
+UST_10Y,US Treasury 10y,Rates,0.1300,0.9305,0.0600
+BUND_10Y,German Bund 10y,Rates,0.0500,0.8142,0.0175
+GOLD,Gold,Commodity,0.0400,2.2100,0.0000
+OIL,Crude Oil,Commodity,0.0300,4.8853,-3.3600
+USD_CARRY,FX Carry Basket,FX,0.1200,1.2795,-0.7150`;
+const SAMPLE_PVAR = 1.2879;   // portfolio 99% VaR, %
+
+const K_TABLE = {"99":2.3263478740,"97.5":1.9599639845,"95":1.6448536270,"90":1.2815515655};
+
+/* ---------- CSV parser ---------- */
+function parseCSV(text){
+  const rows=[];
+  for(const raw of text.replace(/\r\n?/g,"\n").split("\n")){
+    if(raw.trim()==="") continue;
+    const out=[]; let cur="", q=false;
+    for(let i=0;i<raw.length;i++){
+      const c=raw[i];
+      if(q){ if(c==='"'){ if(raw[i+1]==='"'){cur+='"';i++;} else q=false;} else cur+=c; }
+      else { if(c===','){out.push(cur);cur="";} else if(c==='"'){q=true;} else cur+=c; }
+    }
+    out.push(cur); rows.push(out);
+  }
+  return rows;
+}
+
+function parseSecurities(secText){
+  const s=parseCSV(secText), h=s[0].map(x=>x.trim());
+  const idx=n=>h.indexOf(n);
+  const need=["security_id","weight","standalone_var_pct","realized_return_pct"];
+  for(const c of need) if(idx(c)<0) throw new Error("securities.csv missing column: "+c);
+  return s.slice(1).map(r=>({
+    id:r[idx("security_id")].trim(),
+    name:(idx("name")>=0?r[idx("name")]:r[idx("security_id")]).trim(),
+    cls:(idx("asset_class")>=0?r[idx("asset_class")]:"").trim(),
+    w:+r[idx("weight")], var:+r[idx("standalone_var_pct")], ret:+r[idx("realized_return_pct")]
+  }));
+}
+
+function compute(sec, portVar, k){
+  const n=sec.length;
+  const w=sec.map(x=>x.w), vi=sec.map(x=>x.var), ret=sec.map(x=>x.ret);
+  const b=w.map((wi,i)=>wi*vi[i]/portVar);          // level-independent
+  const z=ret.map((r,i)=>k*r/vi[i]);                 // standardized move
+  const L=w.reduce((a,wi,i)=>a+wi*ret[i],0);
+  const zp=k*L/portVar, zp2=zp*zp;
+  let D=0, ED=0;
+  for(let i=0;i<n;i++){ D+=b[i]*b[i]*z[i]*z[i]; ED+=b[i]*b[i]; }
+  const C=zp2-D, EC=1-ED;
+  const breach=zp < -k;
+  const surprise=zp2-1;
+  const cShare=(C-EC)/surprise, dShare=(D-ED)/surprise;
+  const rows=sec.map((x,i)=>({...x, z:z[i], b:b[i], contrib:b[i]*z[i], ownvar:b[i]*b[i]*z[i]*z[i]}));
+  const absz=z.map(Math.abs);
+  const DR=w.reduce((a,wi,i)=>a+wi*vi[i],0)/portVar;
+  return {n,portVar,k,L,zp,zp2,D,C,ED,EC,breach,surprise,cShare,dShare,rows,sigp:portVar/k,
+    avgAbsZ:absz.reduce((a,v)=>a+v,0)/n, maxAbsZ:Math.max(...absz),
+    nNeg:z.filter(v=>v<0).length, DR};
+}
+
+/* ---------- formatting ---------- */
+const f=(x,d=2)=>{const v=(+x).toFixed(d);return (v==="-0.00"||v==="-0.000")?v.slice(1):v;};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- render ---------- */
+let M, LVL="99%";
+function render(){
+  let kind, cls, blurb;
+  if(M.cShare>=0.6){ kind="Correlation day"; cls="crit";
+    blurb=`Co-movement C is ${f(M.C/M.EC,1)}× its expectation and carries ${f(M.cShare*100,0)}% of the surprise, while the largest single standardized move is only ${f(M.maxAbsZ,1)}σ (avg ${f(M.avgAbsZ,1)}σ). Individual moves were unremarkable; the breach came from ${M.nNeg} of ${M.n} sleeves losing together — the diversification implied by the standalone-vs-portfolio VaR gap did not show up. Interrogate the dependence structure / covariance, not the marginal risk.`;
+  } else if(M.dShare>=0.6){ kind="Volatility day"; cls="warn";
+    blurb=`Own-variance D is ${f(M.D/M.ED,1)}× its expectation and carries ${f(M.dShare*100,0)}% of the surprise; the largest standardized move is ${f(M.maxAbsZ,1)}σ. Positions blew through their own standalone VaR. Interrogate the marginal risk models (half-life, fat tails), not the correlations.`;
+  } else { kind="Mixed vol-and-correlation"; cls="warn";
+    blurb=`Both channels are elevated: D is ${f(M.D/M.ED,1)}× and C is ${f(M.C/M.EC,1)}× expectation (co-movement ${f(M.cShare*100,0)}% of the surprise). A joint stress — marginal risk and correlations rose together, the classic crisis signature.`;
+  }
+  const bcolor = cls==="crit"?"var(--crit)":(cls==="warn"?"var(--warn)":"var(--good)");
+  const breachTxt = M.breach
+    ? `Loss of ${f(-M.L)}% breached the ${LVL} VaR of ${f(M.portVar)}% (z<sub>p</sub> = ${f(M.zp)}).`
+    : `Loss of ${f(-M.L)}% did <em>not</em> breach the ${LVL} VaR of ${f(M.portVar)}% (z<sub>p</sub> = ${f(M.zp)}).`;
+  document.getElementById("verdict").innerHTML =
+    `<div class="verdict"><span class="badge" style="background:${bcolor}">${kind}</span>
+     <div><h3>${breachTxt}</h3><p>${blurb}</p></div></div>`;
+
+  const K=[
+    [`${LVL} Portfolio VaR`, f(M.portVar)+"%", "loss threshold", false],
+    ["Realized loss", f(M.L)+"%", "portfolio return", false],
+    ["Portfolio z-score", f(M.zp), M.breach?`breach (&lt; &minus;${f(M.k,2)})`:"no breach", M.breach],
+    ["z<sub>p</sub>&sup2;", f(M.zp2), "= D + C", false],
+    ["Implied &sigma;<sub>p</sub>", f(M.sigp)+"%", "= VaR<sub>p</sub>/k", false],
+    ["Diversification ratio", f(M.DR,2)+"×", "standalone Σ / portfolio", false],
+  ];
+  document.getElementById("kpis").innerHTML = K.map(k=>
+    `<div class="kpi ${k[3]?'flag':''}"><div class="lab">${k[0]}</div>
+     <div class="val">${k[1]}</div><div class="note">${k[2]}</div></div>`).join("");
+
+  const dcard=(title,real,exp)=>{
+    const ratio=real/exp, hot=ratio>=2;
+    return `<div class="cmp"><span class="name">${title}</span>
+      <span class="nums big">${f(real)} <span class="ratio ${hot?'hot':''}">${f(ratio,1)}× E[&middot;]</span></span></div>
+      <div class="cmp"><span class="name">expected</span><span class="nums">${f(exp)}</span></div>
+      <div class="cmp"><span class="name">share of z<sub>p</sub>&sup2;</span><span class="nums">${f(real/M.zp2*100,0)}%</span></div>`;
+  };
+  document.getElementById("dcard").innerHTML =
+    `<h3 style="margin:0 0 8px;font-size:15px;color:var(--blue)">D — realized own variance</h3>`+dcard("realized D", M.D, M.ED);
+  document.getElementById("ccard").innerHTML =
+    `<h3 style="margin:0 0 8px;font-size:15px;color:var(--orange)">C — realized co-movement</h3>`+dcard("realized C", M.C, M.EC);
+  document.getElementById("lgD").textContent = `D=${f(M.D)}  vs E[D]=${f(M.ED)}`;
+  document.getElementById("lgC").textContent = `C=${f(M.C)}  vs E[C]=${f(M.EC)}`;
+
+  drawDC(); drawContrib(); drawTable();
+}
+
+function drawDC(){
+  const svg=document.getElementById("chartDC");
+  const W=720,H=150, padL=92, padR=44, padT=14, padB=30;
+  const plotW=W-padL-padR;
+  const xmax=Math.max(M.zp2,1)*1.06;
+  const x=v=>padL+v/xmax*plotW;
+  const blue=css("--blue"), orange=css("--orange");
+  const bars=[
+    {y:padT+8, label:"Expected", d:M.ED, c:M.EC, tot:1},
+    {y:padT+58, label:"Realized", d:M.D, c:M.C, tot:M.zp2},
+  ];
+  const bh=34; let g="";
+  for(let t=0;t<=Math.ceil(xmax);t++){
+    g+=`<line class="gl" x1="${x(t)}" y1="${padT}" x2="${x(t)}" y2="${H-padB}"/>`;
+    g+=`<text class="ax" x="${x(t)}" y="${H-padB+16}" text-anchor="middle">${t}</text>`;
+  }
+  g+=`<line class="base" x1="${padL}" y1="${padT}" x2="${padL}" y2="${H-padB}"/>`;
+  for(const bar of bars){
+    const wd=Math.max(0,x(bar.d)-x(0)), wc=Math.max(0,x(bar.c)-x(0));
+    g+=`<text class="lbl2" x="${padL-12}" y="${bar.y+bh/2+4}" text-anchor="end">${bar.label}</text>`;
+    g+=`<rect x="${x(0)}" y="${bar.y}" width="${wd}" height="${bh}" rx="4" fill="${blue}"><title>${bar.label} D = ${f(bar.d)}</title></rect>`;
+    g+=`<rect x="${x(0)+wd+2}" y="${bar.y}" width="${Math.max(0,wc-2)}" height="${bh}" rx="4" fill="${orange}"><title>${bar.label} C = ${f(bar.c)}</title></rect>`;
+    g+=`<text class="lbl" x="${x(bar.tot)+8}" y="${bar.y+bh/2+4}" font-weight="650">${f(bar.tot)}</text>`;
+    if(wd>34) g+=`<text x="${x(0)+wd/2}" y="${bar.y+bh/2+4}" text-anchor="middle" fill="#fff" font-size="12">${f(bar.d)}</text>`;
+    if(wc>34) g+=`<text x="${x(0)+wd+2+(wc-2)/2}" y="${bar.y+bh/2+4}" text-anchor="middle" fill="#fff" font-size="12">${f(bar.c)}</text>`;
+  }
+  svg.innerHTML=g;
+}
+
+function drawContrib(){
+  const svg=document.getElementById("chartContrib");
+  const rows=[...M.rows].sort((a,b)=>a.contrib-b.contrib);
+  const rowH=26, padT=10, padB=30, padL=150, padR=60, W=720;
+  const H=padT+padB+rows.length*rowH;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const plotW=W-padL-padR;
+  const mx=Math.max(...rows.map(r=>Math.abs(r.contrib)))*1.12;
+  const x=v=>padL+(v+mx)/(2*mx)*plotW, zero=x(0);
+  const red=css("--red"), blue=css("--blue");
+  let g="";
+  const step= mx>0.4?0.2:0.1;
+  for(let t=-Math.ceil(mx/step)*step; t<=mx+1e-9; t+=step){
+    const xx=x(t);
+    g+=`<line class="gl" x1="${xx}" y1="${padT}" x2="${xx}" y2="${H-padB}"/>`;
+    g+=`<text class="ax" x="${xx}" y="${H-padB+16}" text-anchor="middle">${f(t,1)}</text>`;
+  }
+  g+=`<line class="base" x1="${zero}" y1="${padT}" x2="${zero}" y2="${H-padB}"/>`;
+  rows.forEach((r,i)=>{
+    const y=padT+i*rowH+3, h=rowH-9, neg=r.contrib<0;
+    const x0=neg?x(r.contrib):zero, x1=neg?zero:x(r.contrib), w=Math.max(1,x1-x0);
+    g+=`<text class="lbl2" x="${padL-12}" y="${y+h/2+4}" text-anchor="end">${r.name}</text>`;
+    g+=`<rect x="${x0}" y="${y}" width="${w}" height="${h}" rx="4" fill="${neg?red:blue}"><title>${r.name}: contribution ${f(r.contrib)} (z=${f(r.z)}, b=${f(r.b)})</title></rect>`;
+    const lx=neg?x0-6:x1+6, anc=neg?"end":"start";
+    g+=`<text class="lbl" x="${lx}" y="${y+h/2+4}" text-anchor="${anc}">${f(r.contrib)}</text>`;
+  });
+  svg.innerHTML=g;
+}
+
+function drawTable(){
+  const rows=[...M.rows].sort((a,b)=>a.contrib-b.contrib);
+  let h=`<thead><tr>
+    <th class="l">Security</th><th class="l">Class</th>
+    <th>Weight</th><th>Standalone VaR%</th><th>Return%</th>
+    <th>z<sub>i</sub></th><th>b<sub>i</sub></th>
+    <th>b<sub>i</sub>z<sub>i</sub></th><th>b<sub>i</sub>&sup2;z<sub>i</sub>&sup2;</th></tr></thead><tbody>`;
+  for(const r of rows){
+    const zc=r.z<0?"neg":"pos", cc=r.contrib<0?"neg":"pos";
+    h+=`<tr><td class="l">${r.name}</td><td class="l cls">${r.cls}</td>
+      <td>${f(r.w*100,1)}%</td><td>${f(r.var)}</td>
+      <td class="${r.ret<0?'neg':'pos'}">${f(r.ret)}</td>
+      <td class="${zc}">${f(r.z)}</td><td>${f(r.b)}</td>
+      <td class="${cc}">${f(r.contrib)}</td><td>${f(r.ownvar,3)}</td></tr>`;
+  }
+  h+=`</tbody><tfoot><tr>
+    <td class="l" colspan="5" style="color:var(--muted)">totals</td>
+    <td></td><td></td>
+    <td class="l" style="text-align:right;font-weight:650">z<sub>p</sub>=${f(M.zp)}</td>
+    <td style="font-weight:650">D=${f(M.D)}</td></tr></tfoot>`;
+  document.getElementById("tbl").innerHTML=h;
+}
+
+/* ---------- state + loading ---------- */
+let secText=SAMPLE_SEC;
+function currentK(){
+  const v=document.getElementById("conf").value;
+  if(v==="custom") return +document.getElementById("kcustom").value;
+  return K_TABLE[v];
+}
+function currentLevel(){
+  const v=document.getElementById("conf").value;
+  return v==="custom" ? "custom" : v+"%";
+}
+function rebuild(){
+  try{
+    const sec=parseSecurities(secText);
+    const pv=+document.getElementById("pvar").value;
+    const k=currentK();
+    if(!(pv>0)) throw new Error("portfolio VaR must be a positive number");
+    if(!(k>0)) throw new Error("multiplier k must be positive");
+    LVL=currentLevel();
+    M=compute(sec, pv, k); render();
+    document.getElementById("loadMsg").textContent="";
+  }catch(e){ document.getElementById("loadMsg").innerHTML=
+    `<span style="color:var(--crit)">Could not compute: ${e.message}</span>`; }
+}
+function readFile(input, assign){
+  const file=input.files[0]; if(!file) return;
+  const r=new FileReader();
+  r.onload=()=>{ assign(r.result); rebuild();
+    document.getElementById("loadMsg").textContent=`Loaded ${file.name}.`; };
+  r.readAsText(file);
+}
+document.getElementById("fileSec").addEventListener("change",e=>readFile(e.target,t=>secText=t));
+document.getElementById("resetBtn").addEventListener("click",()=>{
+  secText=SAMPLE_SEC;
+  document.getElementById("fileSec").value="";
+  document.getElementById("conf").value="99";
+  document.getElementById("kfld").style.display="none";
+  document.getElementById("pvar").value=SAMPLE_PVAR;
+  rebuild(); document.getElementById("loadMsg").textContent="Reset to sample data.";
+});
+document.getElementById("conf").addEventListener("change",e=>{
+  const custom=e.target.value==="custom";
+  document.getElementById("kfld").style.display=custom?"flex":"none";
+  if(!custom) document.getElementById("kcustom").value=K_TABLE[e.target.value].toFixed(3);
+  rebuild();
+});
+document.getElementById("kcustom").addEventListener("input",rebuild);
+document.getElementById("pvar").addEventListener("input",rebuild);
+
+document.getElementById("themeBtn").addEventListener("click",()=>{
+  const r=document.documentElement;
+  const dark=r.getAttribute("data-theme")==="dark"
+    || (!r.getAttribute("data-theme") && matchMedia("(prefers-color-scheme: dark)").matches);
+  r.setAttribute("data-theme", dark?"light":"dark"); render();
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{ if(!document.documentElement.getAttribute("data-theme")) render(); });
+
+rebuild();
+</script>
+</body>
+</html>

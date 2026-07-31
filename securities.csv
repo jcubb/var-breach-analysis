@@ -1,0 +1,13 @@
+security_id,name,asset_class,weight,standalone_var_pct,realized_return_pct
+US_LC_EQ,US Large-Cap Equity,Equity,0.1400,2.5590,-1.8700
+INTL_EQ,Intl Developed Equity,Equity,0.1000,2.9079,-1.8750
+EM_EQ,EM Equity,Equity,0.0600,3.7222,-3.2000
+TECH_EQ,US Tech / Growth,Equity,0.0800,4.0711,-3.1500
+IG_CR,IG Corporate Credit,Credit,0.1200,1.0469,-0.6300
+HY_CR,High-Yield Credit,Credit,0.0800,1.6284,-1.3300
+EM_DEBT,EM Sovereign Debt,Credit,0.0500,1.9774,-1.3600
+UST_10Y,US Treasury 10y,Rates,0.1300,0.9305,0.0600
+BUND_10Y,German Bund 10y,Rates,0.0500,0.8142,0.0175
+GOLD,Gold,Commodity,0.0400,2.2100,0.0000
+OIL,Crude Oil,Commodity,0.0300,4.8853,-3.3600
+USD_CARRY,FX Carry Basket,FX,0.1200,1.2795,-0.7150
