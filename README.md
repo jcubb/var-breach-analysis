@@ -49,6 +49,7 @@ are invariant to it.
 | `securities.csv` | Sample input — one row per position. |
 | `make_sample_data.py` | Regenerates the sample and prints the reference numbers. Requires Python 3.11 + numpy (the report itself needs neither). |
 | `exclusion_te.html` | Browser calculator for the same exclusion TE. Choose any two of the four inputs per name, see the other two filled in, with warnings for infeasible inputs. No server, no dependencies. |
+| `exclusion_te.xlsx` | Formula-only spreadsheet version (no macros): up to five names, any two of the four inputs per name, the 12 conversion formulas laid out across each row, and the TE. Shows no TE until every filled row passes its check. |
 | `exclusion_te.py` | Tracking error from excluding benchmark names (see `exclusion-tracking-error.md`). Accepts any two of beta, idio vol, total vol, correlation per name. Standard library only; `python3 exclusion_te.py` runs the worked example. |
 | `correlations.csv` | Provenance only — the "answer key" correlation structure behind the synthetic sample. **Not a report input.** |
 
