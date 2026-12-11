@@ -98,6 +98,46 @@ $1+2W$.
   a multi-factor model or a different market proxy, $\sum b_i e_i \neq 0$, and the
   remainder's idio becomes a genuine extra input.
 
+## Converting between risk inputs
+
+The formula needs $\beta_i$ and $\sigma_{e,i}$, but a risk system may report a name's
+total vol $\sigma_i$ or its correlation with the index $\rho_i$ instead. Under the
+single-index model the four quantities are linked by
+
+$$\beta_i=\rho_i\,\frac{\sigma_i}{\sigma_B},\qquad
+\sigma_i^2=\beta_i^2\sigma_B^2+\sigma_{e,i}^2,\qquad
+\sigma_{e,i}=\sigma_i\sqrt{1-\rho_i^2}$$
+
+so, given $\sigma_B$, **any two determine the other two**. The benchmark weight $b_i$
+plays no part in the conversion. It only enters the TE formula.
+
+| Given | Recover |
+|---|---|
+| $\beta,\ \sigma_e$ | $\sigma=\sqrt{\beta^2\sigma_B^2+\sigma_e^2}$, $\ \rho=\beta\sigma_B/\sigma$ |
+| $\beta,\ \sigma$ | $\sigma_e=\sqrt{\sigma^2-\beta^2\sigma_B^2}$, $\ \rho=\beta\sigma_B/\sigma$ |
+| $\beta,\ \rho$ | $\sigma=\beta\sigma_B/\rho$, $\ \sigma_e=\sigma\sqrt{1-\rho^2}$ |
+| $\sigma_e,\ \rho$ | $\sigma=\sigma_e/\sqrt{1-\rho^2}$, $\ \beta=\rho\sigma/\sigma_B$ |
+| $\sigma,\ \rho$ | $\beta=\rho\sigma/\sigma_B$, $\ \sigma_e=\sigma\sqrt{1-\rho^2}$ |
+| $\sigma,\ \sigma_e$ | $\lvert\beta\rvert=\sqrt{\sigma^2-\sigma_e^2}/\sigma_B$, $\ \lvert\rho\rvert=\sqrt{1-\sigma_e^2/\sigma^2}$ |
+
+Caveats:
+
+- **$(\sigma,\sigma_e)$ leaves beta's sign unidentified.** The beta-mismatch term uses
+  $1-\beta_i$, so the sign matters. For long-only equity, $\beta>0$ is a safe assumption,
+  but it is an assumption.
+- **Degenerate pairs.** $(\beta,\rho)$ fails at $\rho=0$, and $(\sigma_e,\rho)$ fails at
+  $\lvert\rho\rvert=1$. In both cases $\sigma$ is undetermined.
+- **Inputs from different sources may be inconsistent.** A beta from one model and a total
+  vol from another can give $\sigma<\lvert\beta\rvert\sigma_B$, which implies negative
+  idiosyncratic variance. Check before using them.
+- **Same index.** The conversion keeps the exact $\sum b_ie_i=0$ result only if $\rho_i$
+  or $\sigma_i$ is measured against the same cap-weighted index. A correlation to a
+  different market proxy breaks it (assumption 2 below).
+
+`exclusion_te.py` implements this: each excluded name can be given by any two of the
+four quantities, overdetermined inputs are checked for consistency, and the TE comes
+back split into its beta-mismatch and specific-risk parts.
+
 ## Assumptions to check
 
 1. **Excluded names' residuals are uncorrelated with each other.** This is the one

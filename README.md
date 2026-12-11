@@ -48,6 +48,7 @@ are invariant to it.
 | `var_first_cut.html` | The report. Open in a browser — no server, no dependencies. Parses the CSV, computes the decomposition, renders verdict + charts + table. Includes a confidence selector, a portfolio-VaR field, and a file loader for your own data. |
 | `securities.csv` | Sample input — one row per position. |
 | `make_sample_data.py` | Regenerates the sample and prints the reference numbers. Requires Python 3.11 + numpy (the report itself needs neither). |
+| `exclusion_te.py` | Tracking error from excluding benchmark names (see `exclusion-tracking-error.md`). Accepts any two of beta, idio vol, total vol, correlation per name. Standard library only; `python3 exclusion_te.py` runs the worked example. |
 | `correlations.csv` | Provenance only — the "answer key" correlation structure behind the synthetic sample. **Not a report input.** |
 
 ## Using your own data
