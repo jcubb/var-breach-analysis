@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Exclusion tracking error</title>
-<meta name="claude:search" content="A calculator for the tracking error of a benchmark portfolio that excludes a few securities and reinvests their weight pro rata. For each excluded name you enter its weight and any two of beta, idiosyncratic vol, total vol and correlation with the index; the page fills in the other two, flags infeasible inputs, and shows the tracking error split into beta-mismatch and stock-specific risk. Plain risk-tool look with a large result figure and an editable table.">
+<meta name="claude:search" content="A calculator for the tracking error of a benchmark portfolio that excludes a few securities and reinvests their weight pro rata. For each excluded name you enter its weight and any two of beta, idiosyncratic vol, total vol and correlation with the index; the page fills in the other two, flags infeasible inputs, shows the tracking error split into beta-mismatch and stock-specific risk, and the correlation matrix the inputs imply. Plain risk-tool look with a large result figure and an editable table.">
 <style>
 /* VOICE: a risk desk's working tool, calm and exact, same family as var_first_cut.html.
    IDEA: a risk worksheet: inputs on the left, the answer printed large, the audit trail below.
@@ -115,15 +115,15 @@ tr.bad td.num.der{color:var(--muted);font-weight:400}
 .key b{color:var(--blue)}
 @media(max-width:860px){
  .tw{border:0;background:none;overflow:visible}
- table,tbody{display:block}thead{display:none}
- tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:12px 14px;margin-bottom:12px}
- td{border:0;padding:0}
- td::before{content:attr(data-l);display:block;font-size:12px;color:var(--muted)}
- td.num{text-align:left;padding-top:4px}
- td.wide,td.st{grid-column:1/-1;max-width:none}
- td input,td input.nm,td input[data-f=w],td select{width:100%}
- td.del{grid-column:1/-1;text-align:right}
- td.del::before,td.inp2::before{display:none}
+ .tw table,.tw tbody{display:block}.tw thead{display:none}
+ .tw tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:12px 14px;margin-bottom:12px}
+ .tw td{border:0;padding:0}
+ .tw td::before{content:attr(data-l);display:block;font-size:12px;color:var(--muted)}
+ .tw td.num{text-align:left;padding-top:4px}
+ .tw td.wide,.tw td.st{grid-column:1/-1;max-width:none}
+ .tw td input,.tw td input.nm,.tw td input[data-f=w],.tw td select{width:100%}
+ .tw td.del{grid-column:1/-1;text-align:right}
+ .tw td.del::before,.tw td.inp2::before{display:none}
 }
 </style>
 <h2>Excluded names</h2>
@@ -132,6 +132,24 @@ tr.bad td.num.der{color:var(--muted);font-weight:400}
  <thead><tr><th class="l">Name</th><th class="l">Weight %</th><th class="l">You give</th><th class="l" colspan="2">Inputs</th><th>Beta</th><th>Idio vol</th><th>Total vol</th><th>Corr</th><th class="l">Check</th><th></th></tr></thead>
  <tbody id="tb"></tbody>
 </table></div>
+
+<style>
+.mx{width:fit-content;max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface);max-height:70vh}
+.mx table{width:auto;font-size:13px}
+.mx td{min-width:58px}
+.mx th,.mx td{padding:7px 9px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--grid);vertical-align:middle}
+.mx thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+.mx th.rh{position:sticky;left:0;background:var(--surface);text-align:left;color:var(--ink2);font-weight:600;z-index:2;max-width:9em;overflow:hidden;text-overflow:ellipsis}
+.mx thead th.rh{z-index:3}
+.mx td.d{color:var(--muted)}
+.mx tr.ix th,.mx tr.ix td{border-bottom:1px solid var(--axis)}
+.mx .ixc{border-right:1px solid var(--axis)}
+.mxn{font-size:13px;color:var(--ink2);margin:0 0 10px;max-width:75ch}
+.mxe{padding:16px;color:var(--muted);font-size:14px}
+</style>
+<h2>Implied correlation matrix</h2>
+<p class="mxn">What the single-index model implies with no residual correlation: ρ<sub>ij</sub> = β<sub>i</sub>β<sub>j</sub>σ<sub>B</sub>² / (σ<sub>i</sub>σ<sub>j</sub>) = ρ<sub>i,B</sub> · ρ<sub>j,B</sub>. The first row and column are each name's correlation with the index. If names in the same sector really correlate more than this, the TE above is understated. Names with errors are left out.</p>
+<div class="mx" id="mx"></div>
 
 <style>
 .foot{margin-top:36px;border-top:1px solid var(--grid);padding-top:14px;font-size:14px;color:var(--ink2)}
@@ -266,8 +284,21 @@ function update(){
   $('fw').textContent=pc(R.W);$('fb').textContent=(R.ab>=0?'+':'')+R.ab.toFixed(4);$('fn').textContent=`${R.n} of ${st.rows.length}`;
  }else{te.className='te bad';te.textContent='–';for(const c of $('bar').children)c.style.width='0';
   $('lb').textContent='Beta mismatch';$('ls').textContent='Stock-specific';$('fw').textContent='–';$('fb').textContent='–';$('fn').textContent=`0 of ${st.rows.length}`}
+ drawMx(out);
  $('gerr').innerHTML=gerr.map(esc).join('<br>');$('gwrn').innerHTML=gwrn.map(esc).join('<br>');
  save();
+}
+
+function drawMx(out){
+ const ok=st.rows.map((r,i)=>[r,out[i]]).filter(([,o])=>o.v);
+ if(!ok.length){$('mx').innerHTML='<div class="mxe">No valid names yet.</div>';return}
+ const cols=[['Index',1],...ok.map(([r,o])=>[r.id,o.v.rho])];
+ const cell=(x,d)=>{const a=Math.min(1,Math.abs(x));const c=x<0?'var(--orange)':'var(--blue)';
+  return d?`<td class="d" style="background:var(--chip)">1.00</td>`:`<td style="background:color-mix(in srgb,${c} ${Math.round(a*55)}%,transparent)">${x.toFixed(2)}</td>`};
+ const head='<thead><tr><th class="rh"></th>'+cols.map((c,j)=>`<th${j===0?' class="ixc"':''}>${esc(c[0])}</th>`).join('')+'</tr></thead>';
+ const body=cols.map((ri,i)=>`<tr${i===0?' class="ix"':''}><th class="rh" title="${esc(ri[0])}">${esc(ri[0])}</th>`+
+  cols.map((cj,j)=>{const x=i===j?1:ri[1]*cj[1];return cell(x,i===j).replace('<td class="','<td class="'+(j===0?'ixc ':''))}).join('')+'</tr>').join('');
+ $('mx').innerHTML='<table>'+head+'<tbody>'+body+'</tbody></table>';
 }
 
 function setN(n){n=Math.max(1,Math.min(100,Math.round(n)||1));
@@ -303,6 +334,9 @@ $('cp').addEventListener('click',async()=>{
  st.rows.forEach((r,i)=>{const o=out[i],v=o.v;
   lines.push([JSON.stringify(String(r.id)),r.w,JSON.stringify(PAIRS[r.p][2]),v?v.beta.toFixed(4):'',v?(100*v.se).toFixed(3):'',v?(100*v.s).toFixed(3):'',v?v.rho.toFixed(4):'',JSON.stringify(o.err.length?'error: '+o.err.join(' '):o.wrn.join(' ')||'ok')].join(','))});
  lines.push('',`index_vol_pct,${st.sb}`);
+ const okc=st.rows.map((r,i)=>[r,out[i]]).filter(([,o])=>o.v);
+ if(okc.length){lines.push('','implied_corr,'+okc.map(([r])=>JSON.stringify(String(r.id))).join(','));
+  okc.forEach(([ri,oi],i)=>lines.push(JSON.stringify(String(ri.id))+','+okc.map(([,oj],j)=>(i===j?1:oi.v.rho*oj.v.rho).toFixed(4)).join(',')))}
  if(R) lines.push(`tracking_error_pct,${(100*R.te).toFixed(4)}`,`excluded_weight_pct,${(100*R.W).toFixed(4)}`,`active_beta,${R.ab.toFixed(6)}`,`beta_mismatch_var_share,${(R.bt/(R.bt+R.sp)).toFixed(4)}`);
  const b=$('cp');try{await navigator.clipboard.writeText(lines.join('\n'));b.textContent='Copied as CSV'}catch(err){b.textContent='Copy not allowed here'}
  setTimeout(()=>b.textContent='Copy results',1800)});
