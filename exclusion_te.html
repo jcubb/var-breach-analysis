@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exclusion tracking error</title>
+<meta name="claude:search" content="A calculator for the tracking error of a benchmark portfolio that excludes a few securities and reinvests their weight pro rata. For each excluded name you enter its weight and any two of beta, idiosyncratic vol, total vol and correlation with the index; the page fills in the other two, flags infeasible inputs, and shows the tracking error split into beta-mismatch and stock-specific risk. Plain risk-tool look with a large result figure and an editable table.">
+<style>
+/* VOICE: a risk desk's working tool, calm and exact, same family as var_first_cut.html.
+   IDEA: a risk worksheet: inputs on the left, the answer printed large, the audit trail below.
+   PICTURE: the live TE figure with a two-part bar (beta mismatch vs specific variance).
+   COLOUR and TYPE: the repo's palette (warm grey ground, blue for derived values, red for errors, amber warnings); system sans.
+   LAYOUT: controls and result side by side above 760px, stacked below; full-width table that turns into cards on phones. */
+:root{color-scheme:light dark;
+ --page:light-dark(#f9f9f7,#0d0d0d);--surface:light-dark(#fcfcfb,#1a1a19);--ink:light-dark(#0b0b0b,#fff);
+ --ink2:light-dark(#52514e,#c3c2b7);--muted:#898781;--grid:light-dark(#e1e0d9,#2c2c2a);--axis:light-dark(#c3c2b7,#383835);
+ --border:light-dark(rgba(11,11,11,.1),rgba(255,255,255,.1));--blue:light-dark(#2a78d6,#3987e5);--orange:light-dark(#eb6834,#d95926);
+ --crit:light-dark(#c62f2f,#e66767);--warn:light-dark(#a86a00,#fab219);--chip:light-dark(#f0efec,#262624)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.wrap{max-width:1120px;margin:0 auto;padding:28px max(4vw,16px) 72px}
+h1{font-size:clamp(28px,4vw,36px);line-height:1.05;margin:0 0 6px;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:18px;margin:36px 0 10px}
+.sub{color:var(--ink2);margin:0;max-width:70ch}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input,select{background:var(--page);border:1px solid var(--axis);border-radius:8px;padding:8px 10px;min-height:44px;width:100%}
+input{font-variant-numeric:tabular-nums}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+button{min-height:44px;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--axis)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+ <h1>Exclusion tracking error</h1>
+ <p class="sub">Hold the benchmark minus a few names and reinvest their weight pro rata. For each excluded name, give its weight and <strong>any two</strong> of beta, idio vol, total vol and correlation with the index. The other two are filled in and the tracking error is computed.</p>
+</header>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;margin-top:22px}
+@media(max-width:760px){.top{grid-template-columns:minmax(0,1fr)}}
+.card{border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:18px 20px}
+.fld{display:grid;gap:4px;margin-bottom:14px}
+.fld label{font-size:13px;color:var(--ink2)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.stepper{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px}
+.stepper button{padding:0;font-size:20px}
+.stepper input{text-align:center}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.hint{font-size:13px;color:var(--muted);margin:10px 0 0}
+.res .lab{font-size:13px;color:var(--ink2)}
+.res .te{font-size:clamp(48px,8vw,72px);font-weight:650;line-height:1;margin:6px 0 4px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.res .te small{font-size:18px;font-weight:500;color:var(--ink2);letter-spacing:0}
+.res .te.bad{color:var(--muted)}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--grid);margin:14px 0 8px}
+.bar i{display:block;height:100%}
+.bar .b{background:var(--orange)}.bar .s{background:var(--blue)}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink2)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px;border-top:1px solid var(--grid);padding-top:12px}
+.figs div{font-size:13px;color:var(--ink2)}
+.figs b{display:block;font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.alert{margin-top:14px;border-radius:10px;padding:10px 12px;font-size:14px}
+.alert.err{background:color-mix(in srgb,var(--crit) 12%,transparent);color:var(--crit)}
+.alert.wrn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--ink)}
+.alert:empty{display:none}
+</style>
+<section class="top">
+ <div class="card">
+  <div class="row2">
+   <div class="fld"><label for="sb">Index vol σ<sub>B</sub> (%)</label><input id="sb" type="number" inputmode="decimal" step="0.1" value="16"></div>
+   <div class="fld"><label for="n">Excluded names</label>
+    <div class="stepper"><button id="nm" aria-label="Remove a name">−</button><input id="n" type="number" inputmode="numeric" min="1" max="100" value="5"><button id="np" aria-label="Add a name">+</button></div></div>
+  </div>
+  <div class="btns"><button id="ex">Load worked example</button><button id="clr">Clear all</button><button id="cp">Copy results</button></div>
+  <p class="hint">Vols are annualized percentages on the same horizon as σ<sub>B</sub>. Beta and correlation are plain numbers. Weights are benchmark weights in %.</p>
+ </div>
+ <div class="card res" aria-live="polite">
+  <div class="lab">Tracking error</div>
+  <div class="te" id="te">–</div>
+  <div class="bar" id="bar"><i class="b"></i><i class="s"></i></div>
+  <div class="leg"><span><i class="sw" style="background:var(--orange)"></i><span id="lb">Beta mismatch</span></span><span><i class="sw" style="background:var(--blue)"></i><span id="ls">Stock-specific</span></span></div>
+  <div class="figs">
+   <div>Excluded weight<b id="fw">–</b></div>
+   <div>Active beta<b id="fb">–</b></div>
+   <div>Names used<b id="fn">–</b></div>
+  </div>
+  <div class="alert err" id="gerr"></div>
+  <div class="alert wrn" id="gwrn"></div>
+ </div>
+</section>
+
+<style>
+.tw{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+th{font-size:13px;font-weight:600;color:var(--muted);text-align:right;white-space:nowrap;border-bottom-color:var(--axis)}
+th.l,td.l{text-align:left}
+tr:last-child td{border-bottom:0}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:18px}
+td.num.der{color:var(--blue);font-weight:600}
+td.num.giv{color:var(--ink2)}
+td input{width:84px}td input.nm{width:96px}td input[data-f=w]{width:72px}td select{width:178px}
+.inp{display:grid;gap:2px}.inp span{font-size:12px;color:var(--muted)}
+.st{font-size:13px;min-width:190px;max-width:280px;padding-top:12px}
+.st ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.st .e{color:var(--crit)}.st .w{color:var(--warn)}.st .ok{color:var(--muted)}
+td.del button{min-height:36px;min-width:36px;padding:0;color:var(--muted);margin-top:6px}
+tr.bad td.num.der{color:var(--muted);font-weight:400}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--ink2);margin:0 0 10px}
+.key b{color:var(--blue)}
+@media(max-width:860px){
+ .tw{border:0;background:none;overflow:visible}
+ table,tbody{display:block}thead{display:none}
+ tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:12px 14px;margin-bottom:12px}
+ td{border:0;padding:0}
+ td::before{content:attr(data-l);display:block;font-size:12px;color:var(--muted)}
+ td.num{text-align:left;padding-top:4px}
+ td.wide,td.st{grid-column:1/-1;max-width:none}
+ td input,td input.nm,td input[data-f=w],td select{width:100%}
+ td.del{grid-column:1/-1;text-align:right}
+ td.del::before,td.inp2::before{display:none}
+}
+</style>
+<h2>Excluded names</h2>
+<p class="key"><span><b>Blue</b> = filled in from the other two</span><span>Grey = your input</span></p>
+<div class="tw"><table>
+ <thead><tr><th class="l">Name</th><th class="l">Weight %</th><th class="l">You give</th><th class="l" colspan="2">Inputs</th><th>Beta</th><th>Idio vol</th><th>Total vol</th><th>Corr</th><th class="l">Check</th><th></th></tr></thead>
+ <tbody id="tb"></tbody>
+</table></div>
+
+<style>
+.foot{margin-top:36px;border-top:1px solid var(--grid);padding-top:14px;font-size:14px;color:var(--ink2)}
+.foot p{max-width:80ch;margin:8px 0}
+.foot code{background:var(--chip);padding:1px 5px;border-radius:5px;font-size:13px}
+</style>
+<div class="foot">
+ <p><strong>Formula.</strong> With W = Σb<sub>i</sub>, TE = 1/(1−W) · √[ (Σ b<sub>i</sub>(1−β<sub>i</sub>))² σ<sub>B</sub>² + Σ b<sub>i</sub>² σ<sub>e,i</sub>² ]. Conversions: β = ρσ/σ<sub>B</sub>, σ² = β²σ<sub>B</sub>² + σ<sub>e</sub>², σ<sub>e</sub> = σ√(1−ρ²).</p>
+ <p><strong>Assumptions.</strong> Single-index model; excluded names' residuals uncorrelated with each other (names in the same sector understate TE); beta, vol and correlation all measured against this same index. See <code>exclusion-tracking-error.md</code>; the same logic is in <code>exclusion_te.py</code>.</p>
+ <p>Names with errors are left out of the TE until fixed.</p>
+</div>
+</div>
+
+<script>
+{
+const F=['beta','se','s','rho'];
+const LBL={beta:'Beta',se:'Idio vol %',s:'Total vol %',rho:'Corr'};
+const PAIRS=[['beta','se','Beta + idio vol'],['beta','s','Beta + total vol'],['beta','rho','Beta + corr'],['se','rho','Idio vol + corr'],['s','rho','Total vol + corr'],['s','se','Total vol + idio vol']];
+const KEY='exclTE.v1';
+const EX={sb:16,rows:[
+ {id:'A',w:1,p:0,v:{beta:1.1,se:30}},{id:'B',w:1,p:1,v:{beta:1.1,s:34.78}},{id:'C',w:1,p:4,v:{s:34.78,rho:0.506}},
+ {id:'D',w:1,p:3,v:{se:30,rho:0.506}},{id:'E',w:1,p:5,v:{s:34.78,se:30}}]};
+let st=load()||JSON.parse(JSON.stringify(EX));
+const $=id=>document.getElementById(id);
+const tb=$('tb');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=x=>(x===''||x==null||!isFinite(+x))?null:+x;
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&Array.isArray(s.rows)?s:null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+
+// Resolve one name. Vols in decimals. Returns {v, err:[], wrn:[]}
+function resolve(sB,p,g){
+ const [a,b]=PAIRS[p];const err=[],wrn=[];
+ const x={beta:num(g.beta),se:num(g.se),s:num(g.s),rho:num(g.rho)};
+ for(const k of [a,b]) if(x[k]==null) err.push(`Enter ${LBL[k].replace(' %','').toLowerCase()}.`);
+ if(err.length) return {v:null,err,wrn};
+ if(x.se!=null&&(a==='se'||b==='se')&&x.se<0) err.push('Idio vol cannot be negative.');
+ if(x.s!=null&&(a==='s'||b==='s')&&x.s<0) err.push('Total vol cannot be negative.');
+ if((a==='rho'||b==='rho')&&Math.abs(x.rho)>1) err.push('Correlation must be between −1 and 1.');
+ if(err.length) return {v:null,err,wrn};
+ const se=x.se/100,s=x.s/100,beta=x.beta,rho=x.rho;let v;
+ const key=a+'|'+b;
+ if(key==='beta|se'){const S=Math.sqrt(beta*beta*sB*sB+se*se);v={beta,se,s:S,rho:S>0?beta*sB/S:0}}
+ else if(key==='beta|s'){const ve=s*s-beta*beta*sB*sB;
+  if(ve< -1e-12){err.push(`Infeasible: total vol ${pc(s)} is below |beta| × index vol = ${pc(Math.abs(beta)*sB)}, so idio variance would be negative. Beta and vol probably come from different sources.`);return {v:null,err,wrn}}
+  v={beta,s,se:Math.sqrt(Math.max(ve,0)),rho:s>0?beta*sB/s:0}}
+ else if(key==='beta|rho'){
+  if(Math.abs(rho)<1e-9){err.push(beta===0?'Beta and corr are both 0: total vol is undetermined. Use another pair.':'Infeasible: corr 0 with a nonzero beta.');return {v:null,err,wrn}}
+  const S=beta*sB/rho; if(S<0){err.push('Infeasible: beta and corr have opposite signs.');return {v:null,err,wrn}}
+  if(Math.abs(rho)<0.1) wrn.push('Corr is near 0, so total vol = β·σB/ρ is very sensitive to it.');
+  v={beta,rho,s:S,se:S*Math.sqrt(1-rho*rho)}}
+ else if(key==='se|rho'){
+  if(Math.abs(rho)>=1){err.push('Corr of ±1 with idio vol given leaves total vol undetermined. Use another pair.');return {v:null,err,wrn}}
+  if(se===0&&rho!==0) wrn.push('Idio vol of 0 with corr below 1 gives total vol 0.');
+  const S=se/Math.sqrt(1-rho*rho); if(Math.abs(rho)>0.95) wrn.push('Corr near ±1: total vol = σe/√(1−ρ²) is very sensitive to it.');
+  v={se,rho,s:S,beta:rho*S/sB}}
+ else if(key==='s|rho'){v={s,rho,beta:rho*s/sB,se:s*Math.sqrt(1-rho*rho)}}
+ else { // s|se
+  if(se>s*(1+1e-9)){err.push(`Infeasible: idio vol ${pc(se)} exceeds total vol ${pc(s)}.`);return {v:null,err,wrn}}
+  const sys=Math.sqrt(Math.max(s*s-se*se,0));
+  v={s,se,beta:sys/sB,rho:s>0?sys/s:0};
+  wrn.push('Total + idio vol give beta’s size but not its sign; assumed positive.')}
+ if(v.beta<0) wrn.push('Negative beta, unusual for an equity name. Check the sign.');
+ if(Math.abs(v.rho)>0.95&&key!=='se|rho') wrn.push(`Implied corr ${v.rho.toFixed(3)} is very high for a single stock. Check that inputs come from the same source.`);
+ if(v.beta>3) wrn.push('Beta above 3 is unusual. Check units.');
+ if(v.s>1.5) wrn.push('Total vol above 150%. Check that vols are entered in %.');
+ return {v,err,wrn};
+}
+const pc=x=>(100*x).toFixed(2)+'%';
+
+function compute(){
+ const sB=num(st.sb)/100;const gerr=[],gwrn=[];
+ const out=st.rows.map(r=>{
+  const res={v:null,err:[],wrn:[]};
+  const w=num(r.w);
+  if(w==null||w<=0) res.err.push('Enter a positive weight.');
+  if(!(sB>0)) return res;
+  const q=resolve(sB,r.p,r.v); res.v=q.v; res.err.push(...q.err); res.wrn.push(...q.wrn);
+  if(res.err.length) res.v=null;
+  return res});
+ if(!(sB>0)) gerr.push('Enter a positive index vol.');
+ const ok=st.rows.map((r,i)=>[r,out[i]]).filter(([r,o])=>o.v);
+ const bad=st.rows.length-ok.length;
+ let R=null;
+ if(sB>0&&ok.length){
+  const W=ok.reduce((a,[r])=>a+r.w/100,0);
+  if(W>=1) gerr.push('Excluded weight is 100% or more, so nothing is left to hold.');
+  else{
+   const sc=1/(1-W)**2, mm=ok.reduce((a,[r,o])=>a+r.w/100*(1-o.v.beta),0);
+   const bt=sc*(mm*sB)**2, sp=sc*ok.reduce((a,[r,o])=>a+(r.w/100*o.v.se)**2,0);
+   R={te:Math.sqrt(bt+sp),bt,sp,W,ab:-mm/(1-W),n:ok.length};
+   if(W>0.25) gwrn.push(`Excluded weight is ${pc(W)}. The 1/(1−W) scaling is exact, but with this much excluded the single-index assumptions carry more weight.`);
+  }
+ }
+ if(bad) gerr.push(`${bad} name${bad>1?'s have':' has'} errors and ${bad>1?'are':'is'} left out of the TE. Fix ${bad>1?'them':'it'} in the table.`);
+ const nw=out.filter(o=>o.v&&o.wrn.length).length;
+ if(nw) gwrn.push(`${nw} name${nw>1?'s have':' has'} warnings. See the Check column.`);
+ return {out,R,gerr,gwrn};
+}
+
+function rowHTML(r,i){
+ const [a,b]=PAIRS[r.p];
+ const opts=PAIRS.map((p,j)=>`<option value="${j}"${j===r.p?' selected':''}>${p[2]}</option>`).join('');
+ const inp=k=>`<label class="inp"><span>${LBL[k]}</span><input data-k="${k}" type="number" inputmode="decimal" step="any" value="${esc(r.v[k])}"></label>`;
+ return `<tr data-i="${i}">
+ <td class="l" data-l="Name"><input class="nm" data-f="id" value="${esc(r.id)}" aria-label="Name"></td>
+ <td class="l" data-l="Weight %"><input data-f="w" type="number" inputmode="decimal" step="any" value="${esc(r.w)}" aria-label="Weight %"></td>
+ <td class="l wide" data-l="You give"><select data-f="p" aria-label="Which two inputs">${opts}</select></td>
+ <td class="l" data-l="">${inp(a)}</td><td class="l inp2" data-l="">${inp(b)}</td>
+ ${F.map(k=>`<td class="num" data-c="${k}" data-l="${LBL[k].replace(' %','')}"></td>`).join('')}
+ <td class="l st" data-l="Check"></td>
+ <td class="del"><button data-del aria-label="Remove ${esc(r.id)}">×</button></td></tr>`;
+}
+function build(){tb.innerHTML=st.rows.map(rowHTML).join('');$('n').value=st.rows.length;$('sb').value=st.sb;update()}
+
+function update(){
+ const {out,R,gerr,gwrn}=compute();
+ [...tb.rows].forEach((tr,i)=>{
+  const r=st.rows[i],o=out[i],[a,b]=PAIRS[r.p];
+  tr.classList.toggle('bad',!o.v);
+  for(const k of F){const c=tr.querySelector(`[data-c="${k}"]`),g=(k===a||k===b);
+   c.className='num '+(g?'giv':'der');
+   c.textContent=o.v?(k==='beta'?o.v.beta.toFixed(3):k==='rho'?o.v.rho.toFixed(3):pc(o.v[k])):'–'}
+  const st_=tr.querySelector('.st');
+  st_.innerHTML=(o.err.length||o.wrn.length)?'<ul>'+o.err.map(e=>`<li class="e">✕ ${esc(e)}</li>`).join('')+o.wrn.map(w=>`<li class="w">! ${esc(w)}</li>`).join('')+'</ul>':'<span class="ok">✓ OK</span>';
+ });
+ const te=$('te');
+ if(R){te.className='te';te.innerHTML=`${(100*R.te).toFixed(2)}<small>% / yr</small>`;
+  const t=R.bt+R.sp||1;$('bar').children[0].style.width=(100*R.bt/t)+'%';$('bar').children[1].style.width=(100*R.sp/t)+'%';
+  $('lb').textContent=`Beta mismatch ${(100*R.bt/t).toFixed(1)}% of variance`;$('ls').textContent=`Stock-specific ${(100*R.sp/t).toFixed(1)}%`;
+  $('fw').textContent=pc(R.W);$('fb').textContent=(R.ab>=0?'+':'')+R.ab.toFixed(4);$('fn').textContent=`${R.n} of ${st.rows.length}`;
+ }else{te.className='te bad';te.textContent='–';for(const c of $('bar').children)c.style.width='0';
+  $('lb').textContent='Beta mismatch';$('ls').textContent='Stock-specific';$('fw').textContent='–';$('fb').textContent='–';$('fn').textContent=`0 of ${st.rows.length}`}
+ $('gerr').innerHTML=gerr.map(esc).join('<br>');$('gwrn').innerHTML=gwrn.map(esc).join('<br>');
+ save();
+}
+
+function setN(n){n=Math.max(1,Math.min(100,Math.round(n)||1));
+ while(st.rows.length<n) st.rows.push({id:'Name '+(st.rows.length+1),w:1,p:0,v:{beta:1,se:30}});
+ st.rows.length=n;build()}
+
+tb.addEventListener('input',e=>{
+ const tr=e.target.closest('tr');if(!tr)return;const r=st.rows[+tr.dataset.i];
+ const f=e.target.dataset.f,k=e.target.dataset.k;
+ if(f==='id') r.id=e.target.value; else if(f==='w') r.w=e.target.value; else if(k) r.v[k]=e.target.value;
+ update()});
+tb.addEventListener('change',e=>{
+ if(e.target.dataset.f!=='p')return;
+ const i=+e.target.closest('tr').dataset.i,r=st.rows[i];
+ const prev=resolve(num(st.sb)/100,r.p,r.v).v;
+ r.p=+e.target.value;
+ // keep the same stock: prefill the new pair from the resolved values
+ if(prev){const [a,b]=PAIRS[r.p];r.v={};for(const k of [a,b]){const x=prev[k];r.v[k]=+(k==='beta'||k==='rho'?x.toFixed(4):(100*x).toFixed(3))}}
+ const tr=document.createElement('tbody');tr.innerHTML=rowHTML(r,i);tb.rows[i].replaceWith(tr.firstElementChild);update()});
+tb.addEventListener('click',e=>{
+ if(!e.target.matches('[data-del]'))return;
+ if(st.rows.length===1){st.rows[0]={id:'Name 1',w:1,p:0,v:{}};build();return}
+ st.rows.splice(+e.target.closest('tr').dataset.i,1);build()});
+$('sb').addEventListener('input',e=>{st.sb=e.target.value;update()});
+$('n').addEventListener('change',e=>setN(+e.target.value));
+$('nm').addEventListener('click',()=>setN(st.rows.length-1));
+$('np').addEventListener('click',()=>setN(st.rows.length+1));
+$('ex').addEventListener('click',()=>{st=JSON.parse(JSON.stringify(EX));build()});
+$('clr').addEventListener('click',()=>{st={sb:st.sb,rows:st.rows.map((r,i)=>({id:'Name '+(i+1),w:'',p:r.p,v:{}}))};build()});
+$('cp').addEventListener('click',async()=>{
+ const {out,R}=compute();
+ const lines=['name,weight_pct,given,beta,idio_vol_pct,total_vol_pct,corr,status'];
+ st.rows.forEach((r,i)=>{const o=out[i],v=o.v;
+  lines.push([JSON.stringify(String(r.id)),r.w,JSON.stringify(PAIRS[r.p][2]),v?v.beta.toFixed(4):'',v?(100*v.se).toFixed(3):'',v?(100*v.s).toFixed(3):'',v?v.rho.toFixed(4):'',JSON.stringify(o.err.length?'error: '+o.err.join(' '):o.wrn.join(' ')||'ok')].join(','))});
+ lines.push('',`index_vol_pct,${st.sb}`);
+ if(R) lines.push(`tracking_error_pct,${(100*R.te).toFixed(4)}`,`excluded_weight_pct,${(100*R.W).toFixed(4)}`,`active_beta,${R.ab.toFixed(6)}`,`beta_mismatch_var_share,${(R.bt/(R.bt+R.sp)).toFixed(4)}`);
+ const b=$('cp');try{await navigator.clipboard.writeText(lines.join('\n'));b.textContent='Copied as CSV'}catch(err){b.textContent='Copy not allowed here'}
+ setTimeout(()=>b.textContent='Copy results',1800)});
+
+build();
+}
+</script>
+</body>
+</html>
