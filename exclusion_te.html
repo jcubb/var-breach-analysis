@@ -76,8 +76,8 @@ button:hover{border-color:var(--axis)}
    <div class="fld"><label for="n">Excluded names</label>
     <div class="stepper"><button id="nm" aria-label="Remove a name">−</button><input id="n" type="number" inputmode="numeric" min="1" max="100" value="5"><button id="np" aria-label="Add a name">+</button></div></div>
   </div>
-  <div class="btns"><button id="ex">Load worked example</button><button id="clr">Clear all</button><button id="cp">Copy results</button></div>
-  <p class="hint">Vols are annualized percentages on the same horizon as σ<sub>B</sub>. Beta and correlation are plain numbers. Weights are benchmark weights in %.</p>
+  <div class="btns"><button id="ex">Load example</button><button id="clr">Clear all</button><button id="cp">Copy results</button></div>
+  <p class="hint">Vols are annualized percentages on the same horizon as σ<sub>B</sub>. Beta and correlation are plain numbers. Weights are benchmark weights in %. The example names and figures are illustrative.</p>
  </div>
  <div class="card res" aria-live="polite">
   <div class="lab">Tracking error</div>
@@ -169,9 +169,11 @@ const F=['beta','se','s','rho'];
 const LBL={beta:'Beta',se:'Idio vol %',s:'Total vol %',rho:'Corr'};
 const PAIRS=[['beta','se','Beta + idio vol'],['beta','s','Beta + total vol'],['beta','rho','Beta + corr'],['se','rho','Idio vol + corr'],['s','rho','Total vol + corr'],['s','se','Total vol + idio vol']];
 const KEY='exclTE.v1';
+// Sample names (illustrative only): one per input pair, varied betas and vols.
 const EX={sb:16,rows:[
- {id:'A',w:1,p:0,v:{beta:1.1,se:30}},{id:'B',w:1,p:1,v:{beta:1.1,s:34.78}},{id:'C',w:1,p:4,v:{s:34.78,rho:0.506}},
- {id:'D',w:1,p:3,v:{se:30,rho:0.506}},{id:'E',w:1,p:5,v:{s:34.78,se:30}}]};
+ {id:'Utility',w:1.5,p:0,v:{beta:0.55,se:18}},{id:'Software',w:2,p:1,v:{beta:1.4,s:39.06}},
+ {id:'Bank',w:0.8,p:2,v:{beta:1.2,rho:0.658}},{id:'Energy',w:1,p:3,v:{se:28,rho:0.477}},
+ {id:'Staples',w:1.2,p:4,v:{s:18.66,rho:0.514}},{id:'Biotech',w:0.5,p:5,v:{s:48.03,se:45}}]};
 let st=load()||JSON.parse(JSON.stringify(EX));
 const $=id=>document.getElementById(id);
 const tb=$('tb');
