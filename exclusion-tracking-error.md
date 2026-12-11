@@ -38,14 +38,65 @@ $$TE=\frac{1}{1-W}\sqrt{\Big(\sum_{i\in S} b_i(1-\beta_i)\Big)^2\sigma_B^2+\sum_
 
 ## Why the benchmark's average idio vol drops out
 
-The benchmark has zero residual against itself: $\sum_{\text{all}} b_i e_i=0$. So the
-residual of the reinvestment leg is exactly the negative of the excluded names'
-residual (scaled). It is not an independent source of noise.
+Every remaining name is slightly overweight, so it is natural to expect their
+idiosyncratic vol to matter. It does carry idiosyncratic risk, but that risk is pinned
+down by the excluded names, so no separate input is needed.
 
-A naive approach treats the remaining names' residuals as independent. It adds
-$\left(\tfrac{W}{1-W}\right)^2\bar\sigma_e^2\sum_{i\notin S} b_i^2$, which is slightly
-inconsistent with how the betas were estimated. For small $W$ the two versions agree
-to first order (the exact version's $1/(1-W)^2$ is about $1+2W$).
+### The overweight sleeve's idio is already determined
+
+The benchmark has no idiosyncratic risk against itself. Across all names, the
+cap-weighted residuals sum to zero:
+
+$$\sum_{\text{all}} b_i e_i = 0 \quad\Rightarrow\quad \sum_{i\notin S} b_i e_i = -\sum_{i\in S} b_i e_i$$
+
+So the rest of the benchmark is not an independent diversified basket. It is "the
+benchmark minus the excluded names." If the excluded names beat their beta-predicted
+return today, the remaining names, cap-weighted, must have lagged theirs by the same
+amount.
+
+The overweight sleeve is $\tfrac{W}{1-W}$ times that remainder, so its idio return is
+fixed by the excluded names:
+
+$$\text{active idio} = \underbrace{-\sum_S b_i e_i}_{\text{underweights}} \;+\; \underbrace{\tfrac{W}{1-W}\Big(-\sum_S b_i e_i\Big)}_{\text{overweights}} = -\frac{1}{1-W}\sum_S b_i e_i$$
+
+In variance terms, writing $\Sigma \equiv \sum_S b_i^2\sigma_{e,i}^2$:
+
+| Piece | Variance |
+|---|---|
+| Underweights (the excluded names) | $\Sigma$ |
+| Overweights (pro-rata sleeve) | $\left(\tfrac{W}{1-W}\right)^2 \Sigma$ |
+| Cross term (perfectly correlated, same sign) | $2\,\tfrac{W}{1-W}\,\Sigma$ |
+| **Total** | $\tfrac{1}{(1-W)^2}\,\Sigma$ |
+
+The overweights do add risk, and that is exactly what the $1/(1-W)$ factor is. They
+add to the underweights' risk rather than diversifying it. They don't add an
+independent block of noise that would need $\bar\sigma_e$.
+
+The identity is exact in-sample when betas come from OLS against this same
+cap-weighted index: $\sum b_i\beta_i=1$ and $\sum b_i e_i=0$ both hold.
+
+### Does it matter in practice?
+
+Barely. A naive approach treats the remaining names' residuals as independent and adds
+$\left(\tfrac{W}{1-W}\right)^2\bar\sigma_e^2\sum_{i\notin S} b_i^2$ to the excluded
+names' $\Sigma$. Using the worked example below, with $\bar\sigma_e=25\%$ and about 100
+effective names in the benchmark:
+
+- Naive: $4.50\times10^{-5} + 0.17\times10^{-5}$ gives TE ≈ **0.68%**.
+- Exact: $4.50\times10^{-5}/0.95^2$ gives TE ≈ **0.71%**.
+
+The overweights are spread thinly across hundreds of names, so either way their
+contribution is second order. For small $W$ the exact factor $1/(1-W)^2$ is about
+$1+2W$.
+
+### When you would need the benchmark's idio vol
+
+- **Reinvestment isn't pro-rata.** If the proceeds go into a subset, such as the same
+  sector or the top 50 names, the identity no longer holds. You then need the idio
+  vols of the names actually overweighted.
+- **Betas come from a different model.** If betas and residuals are measured against
+  a multi-factor model or a different market proxy, $\sum b_i e_i \neq 0$, and the
+  remainder's idio becomes a genuine extra input.
 
 ## Assumptions to check
 
