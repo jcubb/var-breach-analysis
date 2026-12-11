@@ -120,7 +120,8 @@
       <p class="sub">Was the loss a <strong>volatility day</strong> (positions blew through their own risk)
       or a <strong>correlation day</strong> (modest moves, but diversification failed)? Standardize each
       position by its standalone VaR, then split <span class="eq">z<sub>p</sub>&sup2; = D + C</span> into
-      own-variance (D) and co-movement (C). Inputs are standalone &amp; portfolio VaR — no correlation matrix required.</p>
+      own-variance (D) and co-movement (C). The first cut needs only standalone &amp; portfolio VaR; add an ex-ante
+      correlation matrix to calibrate the shock against the observed z<sub>p</sub>.</p>
     </div>
     <button class="theme-btn" id="themeBtn" type="button">◑ Theme</button>
   </header>
@@ -171,6 +172,17 @@
     <svg id="chartDC" viewBox="0 0 720 150" role="img" aria-label="Expected versus realized decomposition"></svg>
   </div>
 
+  <h2>Conditional benchmark — was it really a C or a D day?</h2>
+  <p class="sub">E[D] and E[C] above are the split at <span class="eq">z<sub>p</sub>&sup2;=1</span> — an ordinary day.
+  Conditional on the <em>observed</em> large move, the expected split is different: a big aggregate move is most easily
+  made by positions moving <em>together</em>, so co-movement mechanically dominates the tail even with the model correct.
+  The honest read compares realized D and C to <span class="eq">E[D|z<sub>p</sub>]</span>, <span class="eq">E[C|z<sub>p</sub>]</span>
+  and reports the <strong>standardized shock</strong> (a z-score). Under joint normality
+  <span class="eq">E[D|z<sub>p</sub>] = E[D] + (z<sub>p</sub>&sup2;&minus;1)&kappa;<sub>D</sub></span>, where
+  <span class="eq">&kappa;<sub>D</sub> = &Sigma; p<sub>i</sub>&sup2;</span> is the Herfindahl index of the risk contributions
+  <span class="eq">p<sub>i</sub> = b<sub>i</sub>(Rb)<sub>i</sub></span>.</p>
+  <div class="card" id="condCard"></div>
+
   <h2>Where the loss came from — per-position contribution to z<sub>p</sub></h2>
   <p class="sub">Each bar is <span class="eq">b<sub>i</sub>&middot;z<sub>i</sub></span>; they sum to the portfolio z-score.
   A wall of same-signed bars from normally-diversified sleeves is the correlation-day fingerprint.</p>
@@ -190,8 +202,11 @@
     <code>securities.csv</code> with columns
     <code>security_id, name, asset_class, weight, standalone_var_pct, realized_return_pct</code>
     (VaR as a positive loss magnitude; return signed). The report recomputes live.
+    Optionally load a <code>correlations.csv</code> (ex-ante correlation matrix, first column and header row =
+    the same <code>security_id</code>s) to unlock the conditional benchmark and the standardized shock.
     <div style="margin-top:8px">
       <label>securities.csv &nbsp;<input type="file" id="fileSec" accept=".csv"></label>
+      <label>correlations.csv &nbsp;<input type="file" id="fileCorr" accept=".csv"></label>
       <button class="theme-btn" id="resetBtn" type="button">Reset to sample</button>
     </div>
     <div id="loadMsg" style="margin-top:6px;color:var(--muted)"></div>
@@ -230,6 +245,21 @@ OIL,Crude Oil,Commodity,0.0300,4.8853,-3.3600
 USD_CARRY,FX Carry Basket,FX,0.1200,1.2795,-0.7150`;
 const SAMPLE_PVAR = 1.2879;   // portfolio 99% VaR, %
 
+/* ---------- inlined sample correlation matrix (identical to correlations.csv) ---------- */
+const SAMPLE_CORR = `security_id,US_LC_EQ,INTL_EQ,EM_EQ,TECH_EQ,IG_CR,HY_CR,EM_DEBT,UST_10Y,BUND_10Y,GOLD,OIL,USD_CARRY
+US_LC_EQ,1.0000,0.7396,0.7304,0.7500,0.2720,0.3680,0.3520,-0.2400,-0.2240,-0.0960,0.2400,0.2880
+INTL_EQ,0.7396,1.0000,0.7152,0.7338,0.2652,0.3588,0.3432,-0.2340,-0.2184,-0.0936,0.2340,0.2808
+EM_EQ,0.7304,0.7152,1.0000,0.7236,0.2584,0.3496,0.3344,-0.2280,-0.2128,-0.0912,0.2280,0.2736
+TECH_EQ,0.7500,0.7338,0.7236,1.0000,0.2754,0.3726,0.3564,-0.2430,-0.2268,-0.0972,0.2430,0.2916
+IG_CR,0.2720,0.2652,0.2584,0.2754,1.0000,0.3588,0.3428,-0.1020,-0.0952,-0.0408,0.1020,0.1224
+HY_CR,0.3680,0.3588,0.3496,0.3726,0.3588,1.0000,0.3872,-0.1380,-0.1288,-0.0552,0.1380,0.1656
+EM_DEBT,0.3520,0.3432,0.3344,0.3564,0.3428,0.3872,1.0000,-0.1320,-0.1232,-0.0528,0.1320,0.1584
+UST_10Y,-0.2400,-0.2340,-0.2280,-0.2430,-0.1020,-0.1380,-0.1320,1.0000,0.3865,0.0360,-0.0900,-0.1080
+BUND_10Y,-0.2240,-0.2184,-0.2128,-0.2268,-0.0952,-0.1288,-0.1232,0.3865,1.0000,0.0336,-0.0840,-0.1008
+GOLD,-0.0960,-0.0936,-0.0912,-0.0972,-0.0408,-0.0552,-0.0528,0.0360,0.0336,1.0000,-0.0260,-0.0432
+OIL,0.2400,0.2340,0.2280,0.2430,0.1020,0.1380,0.1320,-0.0900,-0.0840,-0.0260,1.0000,0.1080
+USD_CARRY,0.2880,0.2808,0.2736,0.2916,0.1224,0.1656,0.1584,-0.1080,-0.1008,-0.0432,0.1080,1.0000`;
+
 const K_TABLE = {"99":2.3263478740,"97.5":1.9599639845,"95":1.6448536270,"90":1.2815515655};
 
 /* ---------- CSV parser ---------- */
@@ -261,7 +291,41 @@ function parseSecurities(secText){
   }));
 }
 
-function compute(sec, portVar, k){
+/* ---------- correlation matrix: parse + align to the securities order ---------- */
+function parseCorr(text){
+  if(!text || !text.trim()) return null;
+  const s=parseCSV(text);
+  if(s.length<2) return null;
+  const ids=s[0].slice(1).map(x=>x.trim());
+  const map={};
+  for(let i=1;i<s.length;i++){
+    const row=s[i]; if(row.length<2) continue;
+    const rid=row[0].trim(); const rec={};
+    for(let j=1;j<row.length && j-1<ids.length;j++) rec[ids[j-1]]=+row[j];
+    map[rid]=rec;
+  }
+  return {ids, map};
+}
+// returns an n x n array aligned to sec[], or null if any pair is missing/NaN
+function alignCorr(sec, corr){
+  if(!corr) return null;
+  const n=sec.length, R=[];
+  for(let i=0;i<n;i++){
+    const row=[], idi=sec[i].id, ri=corr.map[idi];
+    for(let j=0;j<n;j++){
+      if(i===j){ row.push(1); continue; }
+      const idj=sec[j].id;
+      let v = ri ? ri[idj] : undefined;
+      if(v===undefined || Number.isNaN(v)){ const rj=corr.map[idj]; v = rj?rj[idi]:undefined; } // symmetry fallback
+      if(v===undefined || Number.isNaN(v)) return null;
+      row.push(v);
+    }
+    R.push(row);
+  }
+  return R;
+}
+
+function compute(sec, portVar, k, R){
   const n=sec.length;
   const w=sec.map(x=>x.w), vi=sec.map(x=>x.var), ret=sec.map(x=>x.ret);
   const b=w.map((wi,i)=>wi*vi[i]/portVar);          // level-independent
@@ -277,9 +341,33 @@ function compute(sec, portVar, k){
   const rows=sec.map((x,i)=>({...x, z:z[i], b:b[i], contrib:b[i]*z[i], ownvar:b[i]*b[i]*z[i]*z[i]}));
   const absz=z.map(Math.abs);
   const DR=w.reduce((a,wi,i)=>a+wi*vi[i],0)/portVar;
+
+  /* ---- conditional benchmark (needs the correlation matrix R) ----
+     Under x~N(0,R), z_p=b'x with b'Rb=1, and conditioning on z_p:
+       E[D|z] = E[D] + (z^2-1) kappaD,   kappaD = sum_i (b_i (Rb)_i)^2  (HHI of risk contributions)
+       Var(D|z) = 2 sum_ij u_i u_j V_ij^2 + 4 z^2 sum_ij (u_i m_i)(u_j m_j) V_ij,
+       with m = Rb, u_i = b_i^2, V_ij = R_ij - m_i m_j.  Var(C|z)=Var(D|z); shocks are mirror images. */
+  let cond=null;
+  if(R && R.length===n){
+    const m=new Array(n).fill(0);
+    for(let i=0;i<n;i++){ let s=0; for(let j=0;j<n;j++) s+=R[i][j]*b[j]; m[i]=s; }
+    let kappaD=0; for(let i=0;i<n;i++){ const p=b[i]*m[i]; kappaD+=p*p; }
+    const EDc=ED+(zp2-1)*kappaD, ECc=zp2-EDc;
+    const u=b.map(bi=>bi*bi);
+    let t1=0,t2=0;
+    for(let i=0;i<n;i++) for(let j=0;j<n;j++){
+      const V=R[i][j]-m[i]*m[j];
+      t1+=u[i]*u[j]*V*V;
+      t2+=(u[i]*m[i])*(u[j]*m[j])*V;
+    }
+    const varD=Math.max(0, 2*t1+4*zp2*t2), sd=Math.sqrt(varD);
+    const Dshock = sd>0 ? (D-EDc)/sd : 0;
+    cond={kappaD, Neff:1/kappaD, EDc, ECc, sd, Dshock, Cshock:-Dshock};
+  }
+
   return {n,portVar,k,L,zp,zp2,D,C,ED,EC,breach,surprise,cShare,dShare,rows,sigp:portVar/k,
     avgAbsZ:absz.reduce((a,v)=>a+v,0)/n, maxAbsZ:Math.max(...absz),
-    nNeg:z.filter(v=>v<0).length, DR};
+    nNeg:z.filter(v=>v<0).length, DR, cond};
 }
 
 /* ---------- formatting ---------- */
@@ -290,7 +378,17 @@ const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim
 let M, LVL="99%";
 function render(){
   let kind, cls, blurb;
-  if(M.cShare>=0.6){ kind="Correlation day"; cls="crit";
+  if(M.cond){
+    // calibrated: standardized shock vs the conditional expectation given z_p
+    const s=M.cond.Dshock, c=M.cond;           // s>0 => vol-tilted, s<0 => correlation-tilted
+    if(s>=1){ kind = s>=2?"Volatility day":"Volatility-tilted"; cls="warn";
+      blurb=`Own-variance D is ${f(M.D)}, <strong>${f(s,1)}σ above</strong> its conditional expectation E[D|z<sub>p</sub>]=${f(c.EDc)} (sd ${f(c.sd)}). Positions blew through their own vols by more than a move of this size normally requires — the surprise is in the marginals, not the dependence. The largest standardized move is ${f(M.maxAbsZ,1)}σ. Interrogate the marginal risk models.`;
+    } else if(s<=-1){ kind = s<=-2?"Correlation day":"Correlation-tilted"; cls="crit";
+      blurb=`Co-movement C is ${f(M.C)}, <strong>${f(-s,1)}σ above</strong> its conditional expectation E[C|z<sub>p</sub>]=${f(c.ECc)} (sd ${f(c.sd)}); own-variance D fell correspondingly short. The ${M.nNeg} of ${M.n} sleeves lined up in the loss direction more tightly than a loss this size implies — beyond even the elevated co-movement the tail already builds in. Interrogate the dependence structure / covariance.`;
+    } else { kind="Ordinary tail draw"; cls="good";
+      blurb=`Given the size of the move, the D/C split is unremarkable: D=${f(M.D)} sits only ${f(s,1)}σ from E[D|z<sub>p</sub>]=${f(c.EDc)}. Conditional on z<sub>p</sub>=${f(M.zp)}, ${f(c.ECc/M.zp2*100,0)}% of z<sub>p</sub>&sup2; is <em>expected</em> to be co-movement — so a high raw C-share here is not evidence of a correlation event. Most consistent with bad luck (a genuine tail draw); a single ${LVL} breach recurs periodically, so check for clustering before concluding the model is broken.`;
+    }
+  } else if(M.cShare>=0.6){ kind="Correlation day"; cls="crit";
     blurb=`Co-movement C is ${f(M.C/M.EC,1)}× its expectation and carries ${f(M.cShare*100,0)}% of the surprise, while the largest single standardized move is only ${f(M.maxAbsZ,1)}σ (avg ${f(M.avgAbsZ,1)}σ). Individual moves were unremarkable; the breach came from ${M.nNeg} of ${M.n} sleeves losing together — the diversification implied by the standalone-vs-portfolio VaR gap did not show up. Interrogate the dependence structure / covariance, not the marginal risk.`;
   } else if(M.dShare>=0.6){ kind="Volatility day"; cls="warn";
     blurb=`Own-variance D is ${f(M.D/M.ED,1)}× its expectation and carries ${f(M.dShare*100,0)}% of the surprise; the largest standardized move is ${f(M.maxAbsZ,1)}σ. Positions blew through their own standalone VaR. Interrogate the marginal risk models (half-life, fat tails), not the correlations.`;
@@ -331,7 +429,52 @@ function render(){
   document.getElementById("lgD").textContent = `D=${f(M.D)}  vs E[D]=${f(M.ED)}`;
   document.getElementById("lgC").textContent = `C=${f(M.C)}  vs E[C]=${f(M.EC)}`;
 
-  drawDC(); drawContrib(); drawTable();
+  drawDC(); renderCond(); drawContrib(); drawTable();
+}
+
+function renderCond(){
+  const el=document.getElementById("condCard"), c=M.cond;
+  if(!c){
+    el.innerHTML=`<p class="sub" style="margin:0">Load a <code>correlations.csv</code> (ex-ante correlation matrix,
+      ids matching your securities) to unlock this. Without it only E[D]=Σb<sub>i</sub>&sup2; and E[C]=1−Σb<sub>i</sub>&sup2;
+      are available — the split at z<sub>p</sub>&sup2;=1, <em>not</em> the expected split at the observed z<sub>p</sub>.</p>`;
+    return;
+  }
+  const s=c.Dshock, tint=v=>v>=0?"var(--blue)":"var(--red)", sgn=v=>(v>=0?"+":"")+f(v,1)+"σ";
+  const expCshare=c.ECc/M.zp2*100;
+  el.innerHTML=`
+    <div class="kpis" style="margin-top:0">
+      <div class="kpi"><div class="lab">Volatility shock (D)</div>
+        <div class="val" style="color:${tint(s)}">${sgn(s)}</div>
+        <div class="note">(D − E[D|z<sub>p</sub>]) / sd</div></div>
+      <div class="kpi"><div class="lab">Correlation shock (C)</div>
+        <div class="val" style="color:${tint(-s)}">${sgn(-s)}</div>
+        <div class="note">mirror image of D</div></div>
+      <div class="kpi"><div class="lab">κ<sub>D</sub> — risk-contribution HHI</div>
+        <div class="val">${f(c.kappaD,3)}</div>
+        <div class="note">D-share of the surprise</div></div>
+      <div class="kpi"><div class="lab">Effective # of bets</div>
+        <div class="val">${f(c.Neff,1)}</div>
+        <div class="note">1 / κ<sub>D</sub></div></div>
+    </div>
+    <div class="two" style="margin-top:14px">
+      <div>
+        <div class="cmp"><span class="name" style="color:var(--blue)">realized D</span><span class="nums big">${f(M.D)}</span></div>
+        <div class="cmp"><span class="name">E[D | z<sub>p</sub>=${f(M.zp)}]</span><span class="nums">${f(c.EDc)}</span></div>
+        <div class="cmp"><span class="name">shock</span><span class="nums" style="color:${tint(s)};font-weight:650">${sgn(s)}</span></div>
+      </div>
+      <div>
+        <div class="cmp"><span class="name" style="color:var(--orange)">realized C</span><span class="nums big">${f(M.C)}</span></div>
+        <div class="cmp"><span class="name">E[C | z<sub>p</sub>=${f(M.zp)}]</span><span class="nums">${f(c.ECc)}</span></div>
+        <div class="cmp"><span class="name">shock</span><span class="nums" style="color:${tint(-s)};font-weight:650">${sgn(-s)}</span></div>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:14px">Reading it: a positive <strong>D-shock</strong> ⇒ vol day; a positive
+      <strong>C-shock</strong> ⇒ correlation day; <span class="eq">|shock| ≲ 1σ</span> ⇒ an ordinary tail draw for a move
+      this size. At z<sub>p</sub>=${f(M.zp)} the model already <em>expects</em> ${f(expCshare,0)}% of z<sub>p</sub>&sup2;
+      to be co-movement, so the raw C-share is not the signal — the shock is. Caveat: the conditional law of D is a
+      right-skewed generalized-χ², so a positive (vol) shock needs a slightly higher bar than a Gaussian σ and a negative
+      (correlation) shock a slightly lower one; for exact p-values, simulate.</p>`;
 }
 
 function drawDC(){
@@ -416,7 +559,7 @@ function drawTable(){
 }
 
 /* ---------- state + loading ---------- */
-let secText=SAMPLE_SEC;
+let secText=SAMPLE_SEC, corrText=SAMPLE_CORR;
 function currentK(){
   const v=document.getElementById("conf").value;
   if(v==="custom") return +document.getElementById("kcustom").value;
@@ -434,8 +577,12 @@ function rebuild(){
     if(!(pv>0)) throw new Error("portfolio VaR must be a positive number");
     if(!(k>0)) throw new Error("multiplier k must be positive");
     LVL=currentLevel();
-    M=compute(sec, pv, k); render();
-    document.getElementById("loadMsg").textContent="";
+    const R=alignCorr(sec, parseCorr(corrText));
+    M=compute(sec, pv, k, R); render();
+    if(corrText.trim() && !R)
+      document.getElementById("loadMsg").innerHTML=`<span style="color:var(--warn)">correlations.csv ids don't match the securities — conditional benchmark disabled.</span>`;
+    else
+      document.getElementById("loadMsg").textContent="";
   }catch(e){ document.getElementById("loadMsg").innerHTML=
     `<span style="color:var(--crit)">Could not compute: ${e.message}</span>`; }
 }
@@ -447,9 +594,11 @@ function readFile(input, assign){
   r.readAsText(file);
 }
 document.getElementById("fileSec").addEventListener("change",e=>readFile(e.target,t=>secText=t));
+document.getElementById("fileCorr").addEventListener("change",e=>readFile(e.target,t=>corrText=t));
 document.getElementById("resetBtn").addEventListener("click",()=>{
-  secText=SAMPLE_SEC;
+  secText=SAMPLE_SEC; corrText=SAMPLE_CORR;
   document.getElementById("fileSec").value="";
+  document.getElementById("fileCorr").value="";
   document.getElementById("conf").value="99";
   document.getElementById("kfld").style.display="none";
   document.getElementById("pvar").value=SAMPLE_PVAR;
